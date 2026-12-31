@@ -5,6 +5,8 @@
 **在线阅读**：[GitHub](https://github.com/johboby/roi-takt-simulator-mvp) ｜ [Gitee](https://gitee.com/deepcy/roi-takt-simulator-mvp) ｜ [GitCode](https://gitcode.com/a313136031/roi-takt-simulator-mvp)
 **详细文档**：[docs/index.md](docs/index.md)
 
+![GitHub](https://img.shields.io/badge/GitHub-johboby-181717?logo=github) ![Gitee](https://img.shields.io/badge/Gitee-deepcy-C71D23?logo=gitee) ![GitCode](https://img.shields.io/badge/GitCode-a313136031-0096FF) ![License](https://img.shields.io/badge/License-MIT-green)
+
 ## 项目简介
 
 工位级 ROI 与节拍仿真器的单文件 Web 原型：按工位拆解节拍（takt）与投入产出，快速测算自动化/改善方案的 ROI 与产能瓶颈。
