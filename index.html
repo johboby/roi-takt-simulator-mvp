@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工位级 ROI 与节拍仿真器 · MVP</title>
+<style>
+:root{
+  --bg:#0a1120; --panel:#111b2e; --panel2:#16233a; --line:#24344f;
+  --txt:#e7eefb; --mut:#8ba0bf; --dim:#5f7391;
+  --acc:#39e0b0; --acc2:#4fb8ff; --warn:#ffae55; --bad:#ff6b83; --pur:#b08cff;
+}
+*{box-sizing:border-box} html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--txt);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#2b3d5c;border-radius:4px}
+.app{display:flex;height:100vh;overflow:hidden}
+/* ---------- 左参数栏 ---------- */
+.side{width:330px;min-width:330px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.side-head{padding:18px 20px 12px;border-bottom:1px solid var(--line)}
+.brand{font-size:17px;font-weight:700;letter-spacing:.3px}
+.brand span{color:var(--acc)}
+.sub{color:var(--mut);font-size:11.5px;margin-top:4px;line-height:1.55}
+.presets{display:flex;gap:6px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.presets button{flex:1;min-width:0;padding:7px 4px;font-size:11.5px;white-space:nowrap}
+.side-body{overflow-y:auto;padding:8px 16px 28px;flex:1}
+.grp{margin:14px 0 6px;font-size:11px;font-weight:700;color:var(--acc);letter-spacing:1px;display:flex;align-items:center;gap:8px}
+.grp:after{content:"";height:1px;background:var(--line);flex:1}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
+.row label{color:var(--mut);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .u{color:var(--dim);font-size:10.5px;width:44px;text-align:right}
+input[type=number],select{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;
+  padding:5px 7px;width:96px;font-size:12.5px;font-variant-numeric:tabular-nums;outline:none}
+input[type=number]:focus,select:focus{border-color:var(--acc)}
+select{width:130px}
+button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:6px;
+  padding:7px 12px;font-size:12px;cursor:pointer;transition:.15s}
+button:hover{border-color:var(--acc);color:var(--acc)}
+button.pri{background:var(--acc);color:#062017;border-color:var(--acc);font-weight:700}
+button.pri:hover{background:#5bf0c4;color:#062017}
+/* ---------- 右侧 ---------- */
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{padding:16px 26px 0;border-bottom:1px solid var(--line);background:var(--bg)}
+.top h1{margin:0;font-size:19px;font-weight:700}
+.top p{margin:5px 0 12px;color:var(--mut);font-size:12.5px}
+.topbar{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.chips{display:flex;gap:6px;padding-bottom:10px;flex-wrap:wrap}
+.chip{font-size:10.5px;color:var(--mut);border:1px solid var(--line);border-radius:20px;padding:3px 10px;background:var(--panel)}
+.chip b{color:var(--acc2);font-weight:600}
+.tabs{display:flex;gap:2px}
+.tab{padding:9px 18px;font-size:13px;color:var(--mut);border:none;border-bottom:2px solid transparent;background:transparent;border-radius:0;cursor:pointer}
+.tab:hover{color:var(--txt);background:transparent}
+.tab.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:700}
+.content{flex:1;overflow-y:auto;padding:22px 26px 60px}
+.view{display:none}.view.on{display:block}
+/* ---------- 组件 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.kpi .lb{color:var(--mut);font-size:11.5px}
+.kpi .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-.5px}
+.kpi .d{font-size:11px;color:var(--dim);margin-top:2px}
+.kpi.a .v{color:var(--acc)}.kpi.b .v{color:var(--acc2)}.kpi.w .v{color:var(--warn)}.kpi.r .v{color:var(--bad)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px}
+.card h3{margin:0 0 4px;font-size:14px;font-weight:700}
+.card .hint{color:var(--mut);font-size:11.5px;margin-bottom:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid2>.card{margin-bottom:0}
+.verdict{border-radius:10px;padding:13px 16px;margin-bottom:16px;font-size:13px;line-height:1.7;border:1px solid}
+.verdict.ok{background:rgba(57,224,176,.08);border-color:rgba(57,224,176,.4)}
+.verdict.no{background:rgba(255,174,85,.08);border-color:rgba(255,174,85,.4)}
+.verdict b{font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th{text-align:right;color:var(--mut);font-weight:600;font-size:11.5px;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:8px;border-bottom:1px solid rgba(36,52,79,.6);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tr.best td{background:rgba(57,224,176,.07);color:var(--acc);font-weight:700}
+tr:hover td{background:rgba(79,184,255,.05)}
+.tag{display:inline-block;font-size:10px;padding:1px 7px;border-radius:4px;border:1px solid var(--line);color:var(--mut)}
+.tag.g{color:var(--acc);border-color:rgba(57,224,176,.4)}
+.bar{height:9px;border-radius:5px;background:var(--panel2);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;border-radius:5px}
+.costrow{display:flex;justify-content:space-between;font-size:12px;padding:4px 0}
+.costrow span:last-child{font-variant-numeric:tabular-nums;color:var(--txt)}
+canvas{width:100%;height:210px;display:block}
+.flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.node{border:1px solid var(--line);background:var(--panel2);border-radius:7px;padding:7px 12px;font-size:12px;font-weight:600}
+.node.a{border-color:rgba(57,224,176,.5);color:var(--acc)}
+.node.w{border-color:rgba(255,174,85,.5);color:var(--warn)}
+.node.r{border-color:rgba(255,107,131,.5);color:var(--bad)}
+.arw{color:var(--dim);font-size:12px}
+.rule{display:grid;grid-template-columns:130px 100px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid rgba(36,52,79,.6);font-size:12px}
+.rule div:first-child{color:var(--acc2);font-weight:600}
+.rule div:nth-child(2){color:var(--warn)}
+.rule div:last-child{color:var(--mut)}
+code{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:11.5px;color:var(--acc)}
+.formula{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:12px;color:var(--mut);line-height:2;margin:8px 0 14px}
+.formula b{color:var(--txt)}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+.mini>div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.mini .lb{color:var(--mut);font-size:11px}.mini .v{font-size:18px;font-weight:700;margin-top:2px}
+.note{color:var(--mut);font-size:12px;line-height:1.8}
+.note b{color:var(--txt)}
+ul.note{padding-left:18px}
+.small{font-size:11px;color:var(--dim)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.inline-form{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.inline-form label{display:block;color:var(--mut);font-size:11.5px;margin-bottom:4px}
+.inline-form input{width:100%}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ============ 参数栏 ============ -->
+  <aside class="side">
+    <div class="side-head">
+      <div class="brand">工位级 <span>ROI / 节拍</span> 仿真器</div>
+      <div class="sub">不训练模型，只算账：一个工位能替多少人工、失败重试怎么计成本、何时回退人工。MVP v0.1 · 单工位口径</div>
+    </div>
+    <div class="presets">
+      <button data-preset="feed">产线上料 98%</button>
+      <button data-preset="long">长程任务 30%</button>
+      <button data-preset="default">重置默认</button>
+    </div>
+    <div class="side-body" id="params"></div>
+  </aside>
+
+  <!-- ============ 主区 ============ -->
+  <div class="main">
+    <div class="top">
+      <div class="topbar">
+        <div>
+          <h1>产线节拍与部署后的「最后一公里」</h1>
+          <p>输入工位动作节拍、人工成本、失败率与重试逻辑 → 输出产能匹配方案、人机配班与异常回退编排</p>
+        </div>
+        <div class="acts">
+          <button id="btnPolicy">导出回退规则 JSON</button>
+          <button id="btnParams">导出参数配置</button>
+        </div>
+      </div>
+      <div class="chips">
+        <span class="chip">口径 <b>单工位 / 月度</b></span>
+        <span class="chip">首个客户 <b>已购或拟购机器人的中小集成商与工厂</b></span>
+        <span class="chip">验证目标 <b>测算 vs 实际月成本 ±15%</b></span>
+        <span class="chip">预置值来自机会描述，<b>须以工位实测校准</b></span>
+      </div>
+      <div class="tabs">
+        <button class="tab on" data-v="plan">方案测算</button>
+        <button class="tab" data-v="sim">节拍仿真</button>
+        <button class="tab" data-v="verify">最小验证</button>
+        <button class="tab" data-v="model">模型与口径</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- ---------- Tab 1 ---------- -->
+      <section class="view on" id="v-plan">
+        <div class="kpis" id="kpis"></div>
+        <div id="verdict"></div>
+        <div class="grid2">
+          <div class="card">
+            <h3>产能匹配方案（网格搜索）</h3>
+            <div class="hint">在 R=0..5 台、W=0..可用人数上限 中枚举，筛出满足月目标产能且月成本最低的组合</div>
+            <table id="tblTop"></table>
+          </div>
+          <div class="card">
+            <h3>月成本构成 / 单位成本对比</h3>
+            <div class="hint">推荐方案的钱花在哪，以及和全人工基线的单位成本差</div>
+            <div id="costRows"></div>
+            <div style="margin-top:14px" id="unitCompare"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <h3>异常回退编排 · 状态机</h3>
+          <div class="hint">「何时回退人工」不是拍脑袋：由重试预算、连续失败阈值与冷却规则共同决定，可导出为集成商侧配置</div>
+          <div class="flow" id="flow"></div>
+          <div id="rules"></div>
+          <div class="small" id="policyMeta" style="margin-top:10px"></div>
+        </div>
+        <div class="card">
+          <h3>成功率敏感性：为什么长程任务算不过账</h3>
+          <div class="hint">固定其他参数，扫描单次成功率 20% → 99%（覆盖长程任务 20–40% 与上料 98% 两个区间），看推荐方案单位成本</div>
+          <canvas id="cvSens"></canvas>
+          <div class="small" id="sensNote" style="margin-top:8px"></div>
+        </div>
+      </section>
+
+      <!-- ---------- Tab 2 ---------- -->
+      <section class="view" id="v-sim">
+        <div class="card">
+          <h3>逐件离散事件仿真（push 模式）</h3>
+          <div class="hint">资源一空闲即投料，模拟失败、重试、回退、连续失败降级冷却；用于校验解析口径并暴露事件频次</div>
+          <div class="acts"><button class="pri" id="btnSim">运行仿真（推荐方案）</button><span class="small" style="align-self:center">随机种子固定 7，结果可复现</span></div>
+          <div class="mini" id="simMini"></div>
+          <canvas id="cvSim" style="height:250px"></canvas>
+          <div class="small" id="simNote" style="margin-top:8px"></div>
+        </div>
+        <div class="card">
+          <h3>事件统计</h3>
+          <div class="hint">回退件由人工兜底完成，计入产出但不重复计机器人产出；冷却停机折算进稼动率</div>
+          <table id="tblEvents"></table>
+        </div>
+      </section>
+
+      <!-- ---------- Tab 3 ---------- -->
+      <section class="view" id="v-verify">
+        <div class="card">
+          <h3>最小验证：复盘一个已上线工位</h3>
+          <div class="hint">选一个已上线工位，用工具复盘其真实稼动与成本，看测算结果与实际月度成本偏差能否进 ±15%。填入真实月度数据后自动判定。</div>
+          <div class="inline-form">
+            <div><label>实际机器人台数 R</label><input type="number" id="vr_R" value="1"></div>
+            <div><label>实际配班人数 W</label><input type="number" id="vr_W" value="1"></div>
+            <div><label>实际月合格产量（件）</label><input type="number" id="vr_out" value="98500"></div>
+            <div><label>实际月成本（元）</label><input type="number" id="vr_cost" value="22800"></div>
+            <div><label>实测稼动率 a_r（覆盖预置）</label><input type="number" id="vr_ar" value="0.82" step="0.01"></div>
+            <div><label>实测成功率 p（覆盖预置）</label><input type="number" id="vr_p" value="0.96" step="0.01"></div>
+          </div>
+          <div class="acts"><button class="pri" id="btnVerify">执行复盘</button></div>
+          <div id="verifyOut"></div>
+        </div>
+        <div class="card">
+          <h3>偏差归因清单（&gt;15% 时逐项核查）</h3>
+          <ul class="note">
+            <li><b>稼动率口径</b>：MES 记录的"开机"与"有效产出"往往差 10–20%，换型、待料、点检是否计入。</li>
+            <li><b>回退协调工时</b>：异常交接、复位、人工补位常被记到"管理工时"而非本工位成本。</li>
+            <li><b>失败损耗</b>：重试的物料、能耗、夹具磨损；回退件的返工与报废。</li>
+            <li><b>部署摊销</b>：集成实施、工装改造、培训是否按同一摊销月数计入。</li>
+            <li><b>批次与班次</b>：夜班溢价、加班倍率、月工作天数是否与客户财务口径一致。</li>
+          </ul>
+          <div class="note" style="margin-top:10px"><b>校准动作</b>：把核查后的真实参数回填左侧面板并导出配置，即形成该工位的"数字孪生"基线；累计 3 个月数据后即可判断跨工位是否需定制。</div>
+        </div>
+      </section>
+
+      <!-- ---------- Tab 4 ---------- -->
+      <section class="view" id="v-model">
+        <div class="card">
+          <h3>计算口径（与 engine.py 完全一致）</h3>
+          <div class="formula">
+            <b>① 可用工时</b>　T = days × hours × shifts × 3600（秒/月/资源位）<br>
+            <b>② 失败代价</b>　q = 1−p；E_retry = Σ q<sup>i</sup> (i=1..N)；P_fb = q<sup>N+1</sup><br>
+            <b>③ 机器人占用</b>　occupy = t_r + E_retry×t_retry + P_fb×t_handoff；N_r = R×T×a_r / occupy<br>
+            <b>④ 人工侧</b>　回退件 N_fb = N_r×P_fb 占用 t_fallback；人工直接件 = max(0, W×T×a_h − N_fb×t_fallback)/t_h<br>
+            <b>⑤ 产能</b>　output = N_r + 人工直接件（回退件计入产出，执行者换成人工）<br>
+            <b>⑥ 月成本</b>　R×c_r + W×c_h×wage + N_r×E_retry×c_retry + N_fb×c_fallback + 加班 + capex/amort<br>
+            <b>⑦ 决策</b>　网格搜索 R∈[R_min..5], W∈[0..w_max]，取 output ≥ target 且成本最低者
+          </div>
+          <div class="note">
+            <b>为什么不直接比"单件节拍"</b>：35–40s vs 15s 只说明机器人慢，真正决定账的是三类隐性成本——失败重试的期望耗时、回退占用的人工工时、以及招工上限导致的人力缺口。<br>
+            <b>边界</b>：单工位、稳态月度、任务同质、失败独立同分布；未覆盖跨工位物流、换型批量、多机协同调度与在制品库存。这些是 v0.2 的范围。
+          </div>
+        </div>
+        <div class="card">
+          <h3>不成立条件探针：效率与成本阶跃扫描</h3>
+          <div class="hint">机会描述的最大风险：若机器人效率接近人工且成本骤降，ROI 工具价值迅速变薄。下表把这一条件变成可监测的判据。</div>
+          <table id="tblProbe"></table>
+          <div class="small" style="margin-top:10px">判据：机器人单位成本低于全人工基线 20% 以上且回本期 &lt;12 个月时，工位级逐台算账不再必要 → 产品应转向多工位调度与产能网络优化。</div>
+        </div>
+        <div class="card">
+          <h3>MVP 范围与迭代路线</h3>
+          <div class="grid2">
+            <div class="note"><b>v0.1（本版，已交付）</b><br>参数化单工位模型 · 网格搜索产能匹配 · 异常回退编排导出 · 离散事件仿真校验 · 真实月度复盘 ±15% · 不成立条件探针</div>
+            <div class="note"><b>v0.2（数据闭环，验证通过后）</b><br>MES/PLC 节拍日志导入 · 参数自动反演与漂移告警 · 跨工位模板复用率度量 · 多方案 A/B 对比 · 集成商报价单输出</div>
+          </div>
+          <div class="note" style="margin-top:12px"><b>两个"不做"</b>：不做本体硬件与 VLA 模型，不做训练场数据采集——中间那层"节拍—成本—工位"的工程化工具链才是空白点。首个客户是已买或拟买机器人但算不清账的中小集成商与工厂，不是本体厂。</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   参数定义（默认值 = 机会描述中的行业基线，须以工位实测校准）
+   ============================================================ */
+const GROUPS = [
+  {g:'目标与班次', items:[
+    ['days','月工作天数','天',22],['hours','单班时长','小时',8],['shifts','每日班次','班',2],
+    ['target_monthly','月目标合格产量','件',100000]]},
+  {g:'人工', items:[
+    ['t_h','人工单件节拍','秒',15],['c_h','人工月全包成本','元',9500],['a_h','有效工时占比','',0.9],
+    ['w_max','可用人数上限（招工难）','人',1],['wage_factor','夜班/缺工溢价系数','倍',1.0]]},
+  {g:'机器人', items:[
+    ['t_r','机器人单件周期','秒',37.5],['c_r','单台月全包成本','元',9000],['a_r','稼动率','',0.85],
+    ['p','单次成功率','',0.98],['r_min','决策口径（机器人台数下限）','台',1]]},
+  {g:'失败与重试', items:[
+    ['n_retry','最大重试次数','次',2],['t_retry','单次重试耗时','秒',12],['c_retry','单次重试损耗','元',0.8]]},
+  {g:'异常回退编排', items:[
+    ['t_handoff','交接占用机器人','秒',8],['t_fallback','回退人工额外耗时','秒',25],
+    ['c_fallback','每次回退协调损耗','元',2],['k_consecutive','连续失败降级阈值','次',3],
+    ['cooldown_min','降级冷却','分钟',10],['overtime_rate','人工加班倍率','倍',1.5]]},
+  {g:'部署摊销', items:[['capex','一次性部署/集成投入','元',60000],['amort_months','摊销月数','月',24]]}
+];
+const DEFAULTS = {}; GROUPS.forEach(g=>g.items.forEach(i=>DEFAULTS[i[0]]=i[3]));
+const PRESETS = {
+  feed:    {t_r:37.5,p:0.98,n_retry:2},
+  long:    {t_r:60,p:0.30,n_retry:3,t_retry:20,k_consecutive:2},
+  default: {}
+};
+let P = {...DEFAULTS};
+
+/* ============================================================
+   模型层（与 engine.py 逐条对应）
+   ============================================================ */
+const tAvail = d => d.days*d.hours*d.shifts*3600;
+function derived(d){
+  const q=1-d.p;
+  let e=0; for(let i=1;i<=d.n_retry;i++) e+=Math.pow(q,i);
+  const pfb=Math.pow(q,d.n_retry+1);
+  return {q,e_retry:e,p_fb:pfb,occupy:d.t_r+e*d.t_retry+pfb*d.t_handoff};
+}
+function evaluate(d,R,W){
+  const T=tAvail(d), k=derived(d);
+  const capr = R>0 ? R*T*d.a_r/k.occupy : 0;
+  const nfb = capr*k.p_fb;
+  const humanTime = W*T*d.a_h, fbTime=nfb*d.t_fallback;
+  const free = humanTime-fbTime;
+  const overtimeHours = Math.max(0,-free)/3600;
+  let direct = Math.max(0,free)/d.t_h;
+  let output = capr+direct;
+  if(free<0){direct=0;output=capr;}
+  const hourly = d.c_h*d.wage_factor/(d.days*d.hours*d.shifts);
+  const cost = R*d.c_r + W*d.c_h*d.wage_factor + capr*k.e_retry*d.c_retry
+             + nfb*d.c_fallback + overtimeHours*hourly*d.overtime_rate
+             + (R>0 ? d.capex/d.amort_months : 0);
+  return {R,W,robot_trials:capr,fallback_pieces:nfb,direct_pieces:direct,
+    retries:capr*k.e_retry,overtime_hours:overtimeHours,output,
+    feasible:output>=d.target_monthly,cost,unit_cost:output>0?cost/output:Infinity,
+    R_cost:R*d.c_r,W_cost:W*d.c_h*d.wage_factor,
+    retry_cost:capr*k.e_retry*d.c_retry,fb_cost:nfb*d.c_fallback,
+    ot_cost:overtimeHours*hourly*d.overtime_rate,amort:R>0?d.capex/d.amort_months:0};
+}
+function baseline(d){
+  const perHead=tAvail(d)*d.a_h/d.t_h;
+  const W=Math.ceil(d.target_monthly/perHead);
+  const e=evaluate(d,0,W);
+  return {...e,W,constrained:W>d.w_max,labor_shortfall:Math.max(0,W-d.w_max),
+          constrained_output:evaluate(d,0,d.w_max).output};
+}
+function search(d,top=5){
+  const c=[];
+  for(let R=Math.max(0,d.r_min);R<=5;R++) for(let W=0;W<=Math.max(1,d.w_max);W++){
+    const e=evaluate(d,R,W); if(e.feasible) c.push(e);
+  }
+  c.sort((a,b)=>a.cost-b.cost||a.unit_cost-b.unit_cost);
+  const b=baseline(d), best=c[0]||null;
+  const saving=best&&b.feasible?b.cost-best.cost:null;
+  return {derived:derived(d),baseline:b,best,top:c.slice(0,top),scanned:c.length,saving,
+    saving_pct:saving!==null&&b.cost>0?saving/b.cost*100:null,
+    unit_gap_pct:best&&b.unit_cost>0?(best.unit_cost/b.unit_cost-1)*100:null,
+    payback:saving>0?d.capex/saving:null};
+}
+function fallbackPolicy(d,R,W){
+  const k=derived(d);
+  return {version:'mvp-0.1',station_scope:'single_station',
+    states:['AUTO','RETRY','FALLBACK','COOLDOWN','MANUAL','RECOVER'],
+    rules:[
+      {on:'task_fail',goto:'RETRY',condition:`retry_count < ${d.n_retry}`,action:`重新抓取/对位，单次耗时≤${d.t_retry}s`},
+      {on:'retry_exhausted',goto:'FALLBACK',condition:`retry_count >= ${d.n_retry}`,action:`交接人工，额外耗时预算 ${d.t_fallback}s，记 1 次回退`},
+      {on:'consecutive_fail',goto:'COOLDOWN',condition:`连续失败 >= ${d.k_consecutive} 次`,action:`停用该台 ${d.cooldown_min} 分钟，切人工班次，告警工单`},
+      {on:'cooldown_done',goto:'RECOVER',condition:'自检通过 + 人工确认',action:'恢复 AUTO，重置计数器'}],
+    expected:{expected_retry_per_piece:+k.e_retry.toFixed(4),fallback_probability:+k.p_fb.toFixed(6),
+      fallback_pieces_per_month:+evaluate(d,R,W).fallback_pieces.toFixed(1)},
+    cost_accounting:['重试损耗计入当月成本','回退件占用人工工时不重复计机器人产出','冷却停机折算进 a_r 稼动率']};
+}
+function discreteSim(d,R,W,seed=7){
+  let s=seed; const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff;};
+  const T=tAvail(d), tr=d.t_r/d.a_r, th=d.t_h/d.a_h;
+  const rf=new Array(R).fill(0), hf=new Array(W).fill(0), con=new Array(R).fill(0), cd=new Array(R).fill(0);
+  const ev={auto:0,retry:0,fallback:0,cooldown:0,manual:0};
+  const curve=[]; let done=0,finish=0; const step=T/40; let next=step;
+  const limit=Math.min(d.target_monthly*2,300000);
+  while(done<limit){
+    let kind=null,idx=null,at=Infinity;
+    for(let j=0;j<R;j++){const a=Math.max(rf[j],cd[j]); if(a<at){kind='r';idx=j;at=a;}}
+    for(let j=0;j<W;j++) if(hf[j]<at){kind='h';idx=j;at=hf[j];}
+    if(at>T) break;
+    if(kind==='r'){
+      let cur=at+tr, ok=rnd()<d.p, tries=0;
+      while(!ok&&tries<d.n_retry){tries++;ev.retry++;cur+=d.t_retry;ok=rnd()<d.p;}
+      if(ok){con[idx]=0;ev.auto++;rf[idx]=finish=cur;}
+      else{
+        con[idx]++;ev.fallback++;rf[idx]=cur+d.t_handoff;
+        if(con[idx]>=d.k_consecutive){ev.cooldown++;cd[idx]=cur+d.cooldown_min*60;con[idx]=0;}
+        if(W>0){let hj=0;for(let j=1;j<W;j++) if(hf[j]<hf[hj]) hj=j;
+          const hs=Math.max(cur,hf[hj]);hf[hj]=hs+d.t_fallback;finish=hs+d.t_fallback;}
+        else finish=cur+d.t_fallback;
+      }
+    } else {hf[idx]=finish=at+th;ev.manual++;}
+    done++;
+    while(next<=finish&&curve.length<41){curve.push({t:next/3600,done,target:Math.round(d.target_monthly*next/T)});next+=step;}
+  }
+  const an=evaluate(d,R,W).output;
+  return {events:ev,curve,finished:done,makespan_h:Math.min(finish,T)/3600,
+    capacity_ok:done>=d.target_monthly,analytic_output:an,deviation_pct:(done-an)/an*100};
+}
+function verify(d,real){
+  const dp={...d,...real.overrides};
+  const e=evaluate(dp,real.R,real.W);
+  const scale=e.output>0?real.actual_output/e.output:1;
+  const fixed=real.R*dp.c_r+real.W*dp.c_h*dp.wage_factor+(real.R>0?dp.capex/dp.amort_months:0);
+  const est=fixed+(e.cost-fixed)*Math.min(scale,1.5);
+  const dev=(est-real.actual_cost)/real.actual_cost*100;
+  return {estimated_cost:est,actual_cost:real.actual_cost,deviation_pct:dev,pass15:Math.abs(dev)<=15,
+    estimated_output:e.output,actual_output:real.actual_output,
+    output_dev:(e.output-real.actual_output)/real.actual_output*100,
+    breakdown:{fixed,variable:est-fixed}};
+}
+function probe(d){
+  const rows=[[37.5,9000],[25,7000],[18,4500],[15,2500],[15,1200]];
+  return rows.map(([tr,cr])=>{
+    const s=search({...d,t_r:tr,c_r:cr},1), b=s.best, gap=s.unit_gap_pct, pb=s.payback;
+    const thin=gap!==null&&gap<-20&&(pb===null||pb<12);
+    return {t_r:tr,c_r:cr,R:b?b.R:null,W:b?b.W:null,unit_cost:b?b.unit_cost:null,
+      unit_gap_pct:gap,payback:pb,verdict:thin?'工具价值变薄（阶跃已发生）':'仍需逐工位算账',thin};
+  });
+}
+
+/* ============================================================
+   工具函数 / 渲染
+   ============================================================ */
+const $ = s=>document.querySelector(s);
+const fmt=(x,n=0)=>typeof x==='number'&&isFinite(x)?x.toLocaleString('zh-CN',{maximumFractionDigits:n,minimumFractionDigits:n}):'—';
+const pct=(x,n=1)=>x===null||x===undefined||!isFinite(x)?'—':(x>0?'+':'')+x.toFixed(n)+'%';
+function buildParams(){
+  $('#params').innerHTML=GROUPS.map(g=>`<div class="grp">${g.g}</div>`+g.items.map(([k,lb,u])=>
+    `<div class="row"><label title="${lb}">${lb}</label><input type="number" data-k="${k}" value="${P[k]}" step="any"><span class="u">${u}</span></div>`).join('')).join('');
+  $('#params').addEventListener('input',e=>{
+    const k=e.target.dataset.k; if(!k) return;
+    const v=parseFloat(e.target.value); if(!isNaN(v)){P[k]=v;renderAll();}
+  });
+}
+function download(name,obj){
+  const b=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();URL.revokeObjectURL(a.href);
+}
+function drawLine(cv,series,opts={}){
+  if(!cv.clientWidth) return;
+  const dpr=window.devicePixelRatio||1, w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=w*dpr;cv.height=h*dpr;const c=cv.getContext('2d');c.scale(dpr,dpr);
+  c.clearRect(0,0,w,h);
+  const pad={l:52,r:14,t:14,b:28}, iw=w-pad.l-pad.r, ih=h-pad.t-pad.b;
+  const all=series.flatMap(s=>s.data.map(p=>p.y)); let mn=opts.min!==undefined?opts.min:Math.min(...all),mx=Math.max(...all);
+  if(mx===mn)mx=mn+1; const rg=mx-mn; mx+=rg*.12;
+  const X=i=>pad.l+iw*(i/Math.max(1,opts.len-1));
+  const Y=v=>pad.t+ih*(1-(v-mn)/(mx-mn));
+  c.strokeStyle='#24344f';c.lineWidth=1;c.fillStyle='#5f7391';c.font='10px sans-serif';
+  for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4,y=Y(v);
+    c.beginPath();c.moveTo(pad.l,y);c.lineTo(w-pad.r,y);c.stroke();
+    c.textAlign='right';c.fillText(opts.fmtY?opts.fmtY(v):fmt(v),pad.l-6,y+3);}
+  if(opts.labels) opts.labels.forEach((lb,i)=>{c.textAlign='center';c.fillText(lb,pad.l+iw*i/(opts.labels.length-1),h-8);});
+  series.forEach(s=>{
+    c.strokeStyle=s.color;c.lineWidth=s.width||2;c.beginPath();
+    s.data.forEach((p,i)=>{const x=X(s.x?i:s.xi(i)),y=Y(p.y);i?c.lineTo(x,y):c.moveTo(x,y);});
+    c.stroke();
+    if(s.dash)c.setLineDash([]);
+  });
+  // 图例
+  let lx=pad.l+6;
+  series.forEach(s=>{c.fillStyle=s.color;c.fillRect(lx,pad.t+2,9,3);c.fillStyle='#8ba0bf';c.textAlign='left';
+    c.fillText(s.name,lx+14,pad.t+7);lx+=c.measureText(s.name).width+34;});
+}
+function renderPlan(){
+  const s=search(P), b=s.baseline, best=s.best, d=s.derived;
+  $('#kpis').innerHTML=[
+    ['a','推荐配置',best?`${best.R} 台 + ${best.W} 人`:'无可行方案',best?`产能 ${fmt(best.output)} 件 / 冗余 ${pct((best.output/P.target_monthly-1)*100,1)}`:'放宽人数上限或台数'],
+    ['b','月总成本',best?fmt(best.cost)+' 元':'—',`全人工基线 ${fmt(b.cost)} 元 / ${b.W} 人`],
+    ['w','单位成本',best?best.unit_cost.toFixed(4)+' 元/件':'—',`基线 ${b.unit_cost.toFixed(4)} 元/件（差 ${pct(s.unit_gap_pct)}）`],
+    [s.saving>0?'a':'r','相对基线月节省',s.saving===null?'—':fmt(s.saving)+' 元',`回本期 ${s.payback?fmt(s.payback,1)+' 月':'不成立（无净节省）'}`]
+  ].map(([c,lb,v,dsc])=>`<div class="kpi ${c}"><div class="lb">${lb}</div><div class="v">${v}</div><div class="d">${dsc}</div></div>`).join('');
+
+  let v='';
+  if(!best){v=`<div class="verdict no"><b>⚠ 当前约束下无可行方案</b><br>月目标 ${fmt(P.target_monthly)} 件超出 R≤5 台、W≤${P.w_max} 人的产能上限。请放宽招工上限、提升稼动率或下调目标产能。</div>`;}
+  else{
+    const profit=s.saving>0, gap=b.constrained;
+    v=`<div class="verdict ${profit?'ok':'no'}"><b>${profit?'✅ 算得过账':'⚠ 算不过账：成本口径下机器人仍贵，但可能是唯一能满足产能的选项'}</b><br>
+      以 ${best.R} 台 + ${best.W} 人达成 ${fmt(best.output)} 件，月成本 ${fmt(best.cost)} 元，单位成本比全人工基线${s.unit_gap_pct>0?'高':'低'} ${Math.abs(s.unit_gap_pct).toFixed(1)}%。
+      ${gap?`关键约束：<b>全人工需 ${b.W} 人，但最多只能招到 ${P.w_max} 人（缺口 ${b.labor_shortfall} 人）</b>，全人工实际产能仅 ${fmt(b.constrained_output)} 件，达不到目标——机器人上线理由不是"更便宜"，而是"补人力缺口 + 保节拍"。`:''}
+      失败率 ${fmt((1-P.p)*100,1)}% 下期望重试 ${d.e_retry.toFixed(4)} 次/件，最终回退概率 ${(d.p_fb*100).toFixed(5)}%，这部分隐性成本已计入。</div>`;
+  }
+  $('#verdict').innerHTML=v;
+
+  $('#tblTop').innerHTML=`<thead><tr><th>方案</th><th>产能(件)</th><th>冗余</th><th>回退件</th><th>重试次</th><th>月成本(元)</th><th>单位(元/件)</th></tr></thead><tbody>`+
+    (s.top.length?s.top.map(e=>`<tr class="${e===best?'best':''}"><td>${e===best?'★ ':''}${e.R} 台 + ${e.W} 人</td>
+      <td>${fmt(e.output)}</td><td>${pct((e.output/P.target_monthly-1)*100,1)}</td><td>${fmt(e.fallback_pieces)}</td>
+      <td>${fmt(e.retries)}</td><td>${fmt(e.cost)}</td><td>${e.unit_cost.toFixed(4)}</td></tr>`).join('')
+      :'<tr><td colspan="7" style="text-align:center;color:var(--mut);padding:18px">无满足产能的组合</td></tr>')+
+    `</tbody><tfoot><tr><td colspan="7" class="small" style="text-align:left;padding-top:9px">共扫描 ${(6-Math.max(0,P.r_min))*(Math.max(1,P.w_max)+1)} 个组合，可行 ${s.scanned} 个 · 决策口径：${P.r_min>=1?'已购/拟购（机器人台数下限 '+P.r_min+'）':'成本最优（允许 0 台）'}</td></tr></tfoot>`;
+
+  if(best){
+    const items=[['机器人月成本',best.R_cost,'#4fb8ff'],['人工月成本',best.W_cost,'#39e0b0'],
+      ['重试损耗',best.retry_cost,'#ffae55'],['回退协调损耗',best.fb_cost,'#ff6b83'],
+      ['回退加班',best.ot_cost,'#b08cff'],['部署摊销',best.amort,'#8ba0bf']];
+    $('#costRows').innerHTML=items.map(([n,v,c])=>`<div class="costrow"><span style="color:${c}">■ ${n}</span><span>${fmt(v)} 元</span></div>`).join('')+
+      `<div class="bar">${items.map(([,v,c])=>`<i style="width:${(v/best.cost*100).toFixed(2)}%;background:${c};float:left"></i>`).join('')}</div>
+       <div class="small" style="margin-top:8px">合计 ${fmt(best.cost)} 元/月；固定成本占比 ${fmt((best.R_cost+best.W_cost+best.amort)/best.cost*100,1)}%</div>`;
+    const mx=Math.max(best.unit_cost,b.unit_cost)*1.15;
+    $('#unitCompare').innerHTML=`<div class="costrow"><span>全人工基线（${b.W} 人）</span><span>${b.unit_cost.toFixed(4)} 元/件</span></div>
+      <div class="bar"><i style="width:${b.unit_cost/mx*100}%;background:#4fb8ff"></i></div>
+      <div class="costrow" style="margin-top:8px"><span>推荐方案（${best.R} 台 + ${best.W} 人）</span><span>${best.unit_cost.toFixed(4)} 元/件</span></div>
+      <div class="bar"><i style="width:${best.unit_cost/mx*100}%;background:${s.unit_gap_pct>0?'#ffae55':'#39e0b0'}"></i></div>
+      <div class="small" style="margin-top:10px">注：基线与推荐方案产量不同，单位成本已按各自月合格产量归一。</div>`;
+  }
+
+  const pol=fallbackPolicy(P,best?best.R:P.r_min,best?best.W:1);
+  $('#flow').innerHTML=['AUTO','RETRY','FALLBACK','COOLDOWN','RECOVER'].map((n,i)=>
+    `<span class="node ${i===0?'a':(i<3?'w':'')}">${n}</span>${i<4?'<span class="arw">→</span>':''}`).join('')+
+    `<span class="arw" style="margin-left:8px">回退件 →</span><span class="node r">MANUAL</span>`;
+  $('#rules').innerHTML=pol.rules.map(r=>`<div class="rule"><div>${r.on}</div><div>→ ${r.goto}</div><div><b>${r.condition}</b> · ${r.action}</div></div>`).join('');
+  $('#policyMeta').innerHTML=`期望重试 ${pol.expected.expected_retry_per_piece} 次/件 · 最终回退概率 ${pol.expected.fallback_probability} · 预计月回退 ${fmt(pol.expected.fallback_pieces_per_month)} 件 · 版本 ${pol.version}`;
+  window.__policy=pol; window.__best=best;
+
+  // 敏感性扫描
+  const pts=[];
+  for(let p=0.20;p<=0.99001;p+=0.02){const ss=search({...P,p},1);pts.push({y:ss.best?ss.best.unit_cost:null,x:p});}
+  const valid=pts.filter(p=>p.y!==null);
+  drawLine($('#cvSens'),[
+    {name:'推荐方案单位成本 (元/件)',color:'#39e0b0',data:valid,xi:i=>i,len:valid.length},
+    {name:'全人工基线',color:'#4fb8ff',data:valid.map(()=>({y:b.unit_cost})),xi:i=>i,len:valid.length}
+  ],{len:valid.length,labels:['20%','40%','60%','80%','99%'],fmtY:v=>v.toFixed(3)});
+  const at30=search({...P,p:0.30},1), at98=search({...P,p:0.98},1);
+  $('#sensNote').innerHTML=`成功率 30%（长程任务区间）：${at30.best?at30.best.unit_cost.toFixed(4):'无可行方案'} 元/件；98%（产线上料）：${at98.best?at98.best.unit_cost.toFixed(4):'无可行方案'} 元/件。
+   成功率下滑会同时抬高重试耗时、回退占用与损耗，单位成本不是线性劣化——这正是"长程任务 20–40% 成功率"难以直接上产线的成本侧解释。`;
+}
+/* ============================================================
+   各视图渲染
+   ============================================================ */
+let activeView='plan';
+function renderSim(){
+  const best=window.__best;
+  if(!best){$('#simMini').innerHTML='<div class="small">无推荐方案可仿真</div>';return;}
+  const r=discreteSim(P,best.R,best.W);
+  $('#simMini').innerHTML=[
+    ['仿真月产量',fmt(r.finished)+' 件'],['解析月产量',fmt(r.analytic_output,0)+' 件'],
+    ['两者偏差',(r.deviation_pct>0?'+':'')+r.deviation_pct.toFixed(2)+'%'],
+    ['产能达标',r.capacity_ok?'✅ 是':'❌ 否'],['消耗工时',fmt(r.makespan_h,1)+' h / '+fmt(tAvail(P)/3600,0)+' h'],
+    ['回退事件',fmt(r.events.fallback)+' 次']
+  ].map(([l,v])=>`<div><div class="lb">${l}</div><div class="v">${v}</div></div>`).join('');
+  const cv=$('#cvSim');
+  drawLine(cv,[
+    {name:'仿真实测累计产量',color:'#39e0b0',data:r.curve.map(p=>({y:p.done})),xi:i=>i,len:r.curve.length},
+    {name:'目标累计线',color:'#4fb8ff',data:r.curve.map(p=>({y:p.target})),xi:i=>i,len:r.curve.length,width:1.5}
+  ],{len:r.curve.length,labels:['0h',fmt(tAvail(P)/3600/4,0)+'h',fmt(tAvail(P)/3600/2,0)+'h',fmt(tAvail(P)/3600*3/4,0)+'h',fmt(tAvail(P)/3600,0)+'h'],fmtY:v=>fmt(v/1000,1)+'k'});
+  $('#simNote').innerHTML=`push 模式（资源一空闲即投料）下逐件模拟 ${fmt(r.finished)} 件，
+   含失败重试、重试耗尽回退、连续失败降级冷却。仿真与解析口径偏差 ${r.deviation_pct.toFixed(2)}%，
+   ${Math.abs(r.deviation_pct)<3?'模型自洽，可用于方案初筛':'偏差偏大，需检查稼动率与回退耗时口径'}。
+   实际曲线与目标线的间距即产能冗余；若曲线在月末前明显低于目标线，则该方案不足产。`;
+  const names={auto:'机器人自主完成',retry:'重试',fallback:'回退人工',cooldown:'降级冷却',manual:'人工直接完成'};
+  $('#tblEvents').innerHTML='<thead><tr><th>事件类型</th><th>次数 / 件</th><th>占比</th><th>成本含义</th></tr></thead><tbody>'+
+    Object.entries(r.events).map(([k,v])=>`<tr><td>${names[k]}</td><td>${fmt(v)}</td>
+      <td>${fmt(v/r.finished*100,2)}%</td><td style="text-align:left;color:var(--mut)">${
+      k==='auto'?'计入机器人产出':k==='retry'?'× 单次重试损耗 '+P.c_retry+' 元':
+      k==='fallback'?'× 回退协调 '+P.c_fallback+' 元 + 人工工时 '+P.t_fallback+'s':
+      k==='cooldown'?'停机 '+P.cooldown_min+' 分钟，折算进稼动率':'按人工节拍 '+P.t_h+'s 计入'}</td></tr>`).join('')+'</tbody>';
+}
+function readVerify(){
+  return {R:+$('#vr_R').value||0,W:+$('#vr_W').value||0,
+    actual_output:+$('#vr_out').value||0,actual_cost:+$('#vr_cost').value||1,
+    overrides:{a_r:+$('#vr_ar').value||P.a_r,p:+$('#vr_p').value||P.p}};
+}
+function renderVerify(){
+  const real=readVerify();
+  if(real.actual_cost<=0||real.actual_output<=0) return;
+  const v=verify(P,real);
+  const cls=v.pass15?'ok':'no';
+  $('#verifyOut').innerHTML=`
+    <div class="verdict ${cls}"><b>${v.pass15?'✅ 通过最小验证：测算偏差进入 ±15%':'⚠ 未通过：偏差超出 ±15%，需按下方归因清单校准'}</b><br>
+    测算月成本 <b>${fmt(v.estimated_cost)} 元</b> vs 实际 <b>${fmt(v.actual_cost)} 元</b>，
+    偏差 <b>${pct(v.deviation_pct)}</b>；测算产量 ${fmt(v.estimated_output)} 件 vs 实际 ${fmt(v.actual_output)} 件（${pct(v.output_dev)}）。</div>
+    <div class="grid2">
+      <div class="card" style="margin:0"><h3>成本拆分复盘</h3>
+        <div class="costrow"><span>固定成本（机器人+人工+摊销）</span><span>${fmt(v.breakdown.fixed)} 元</span></div>
+        <div class="costrow"><span>变动成本（重试/回退/加班，按实际产量缩放）</span><span>${fmt(v.breakdown.variable)} 元</span></div>
+        <div class="costrow"><span>测算合计</span><span>${fmt(v.estimated_cost)} 元</span></div>
+        <div class="costrow"><span>实际合计</span><span>${fmt(v.actual_cost)} 元</span></div>
+        <div class="bar"><i style="width:${Math.min(100,Math.abs(v.deviation_pct)*100/15)}%;background:${v.pass15?'#39e0b0':'#ffae55'}"></i></div>
+        <div class="small" style="margin-top:8px">偏差条满格 = 15% 阈值</div>
+      </div>
+      <div class="card" style="margin:0"><h3>复盘口径</h3>
+        <div class="note">复盘时用实测稼动率 <code>${real.overrides.a_r}</code> 与实测成功率 <code>${real.overrides.p}</code> 覆盖预置值，
+        固定成本按实际配置 ${real.R} 台 + ${real.W} 人计，变动成本按实际产量 / 理论产能缩放（上限 1.5 倍，避免超产外推）。<br>
+        这一步只回答一件事：<b>模型能否复现这个工位的真实账单</b>。能复现，才谈得上给下一个工位做方案。</div>
+      </div>
+    </div>`;
+}
+function renderModel(){
+  const rows=probe(P);
+  $('#tblProbe').innerHTML='<thead><tr><th>机器人节拍</th><th>单台月成本</th><th>推荐配置</th><th>单位成本</th><th>相对全人工</th><th>回本期</th><th>判定</th></tr></thead><tbody>'+
+    rows.map(r=>`<tr class="${r.thin?'best':''}"><td>${r.t_r} s</td><td>${fmt(r.c_r)} 元</td>
+      <td>${r.R===null?'—':r.R+' 台 + '+r.W+' 人'}</td><td>${r.unit_cost===null?'—':r.unit_cost.toFixed(4)}</td>
+      <td>${pct(r.unit_gap_pct)}</td><td>${r.payback?fmt(r.payback,1)+' 月':'—'}</td>
+      <td><span class="tag ${r.thin?'':'g'}">${r.verdict}</span></td></tr>`).join('')+'</tbody>';
+}
+function renderAll(){renderPlan();renderSim();renderVerify();renderModel();}
+
+/* ============================================================
+   交互绑定
+   ============================================================ */
+function setParamValues(){document.querySelectorAll('#params input').forEach(i=>i.value=P[i.dataset.k]);}
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t.dataset.v));
+  activeView=t.dataset.v;renderAll();
+}));
+document.querySelectorAll('.presets button').forEach(b=>b.addEventListener('click',()=>{
+  P={...DEFAULTS,...PRESETS[b.dataset.preset]};setParamValues();renderAll();
+}));
+$('#btnParams').addEventListener('click',()=>download('station_params.json',{_note:'工位参数配置，预置值须以实测校准',params:P}));
+$('#btnPolicy').addEventListener('click',()=>download('fallback_policy.json',window.__policy||fallbackPolicy(P,P.r_min,1)));
+$('#btnSim').addEventListener('click',renderSim);
+$('#btnVerify').addEventListener('click',renderVerify);
+['vr_R','vr_W','vr_out','vr_cost','vr_ar','vr_p'].forEach(id=>$('#'+id).addEventListener('input',renderVerify));
+window.addEventListener('resize',()=>{if(activeView==='plan')renderPlan();if(activeView==='sim')renderSim();});
+buildParams();renderAll();
+</script>
+</body>
+</html>
